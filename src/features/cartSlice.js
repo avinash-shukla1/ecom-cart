@@ -1,75 +1,47 @@
-import { createSlice } from "@reduxjs/toolkit";
-import productData from "../productData";
+import { createSlice, createSelector } from "@reduxjs/toolkit";
+import { phones } from "../productData.js";
 
-const initialState = {
-  cart: [],
-  items: productData,
-  totalQuantity: 0,
-  totalPrice: 0,
-};
-
-const cartSlice = createSlice({
+export const maxQuantity = 99;
+// Only IDs and quantities survive a reload. Prices always come from the catalogue.
+export function restore(value) {
+  const result = {};
+  for (const { id } of phones) {
+    const n = value?.[id];
+    if (Number.isInteger(n) && n > 0 && n <= maxQuantity) result[id] = n;
+  }
+  return result;
+}
+const cart = createSlice({
   name: "cart",
-  initialState,
+  initialState: {},
   reducers: {
-    addToCart: (state, action) => {
-      let find = state.cart.findIndex((item) => item.id === action.payload.id);
-      if (find >= 0) {
-        state.cart[find].quantity += 1;
-      } else {
-        state.cart.push(action.payload);
-      }
+    add(state, { payload: id }) {
+      if (phones.some((item) => item.id === id))
+        state[id] = Math.min(maxQuantity, (state[id] || 0) + 1);
     },
-
-    getCartTotal: (state) => {
-      let { totalQuantity, totalPrice } = state.cart.reduce(
-        (cartTotal, cartItem) => {
-          console.log("carttotal", cartTotal);
-          console.log("cartitem", cartItem);
-          const { price, quantity } = cartItem;
-          console.log(price, quantity);
-          const itemTotal = price * quantity;
-          cartTotal.totalPrice += itemTotal;
-          cartTotal.totalQuantity += quantity;
-          return cartTotal;
-        },
-        {
-          totalPrice: 0,
-          totalQuantity: 0,
-        }
-      );
-      state.totalPrice = parseInt(totalPrice.toFixed(2));
-      state.totalQuantity = totalQuantity;
+    subtract(state, { payload: id }) {
+      if (state[id] > 1) state[id]--;
     },
-
-    removeItem: (state, action) => {
-      state.cart = state.cart.filter((item) => item.id !== action.payload);
+    remove(state, { payload: id }) {
+      delete state[id];
     },
-    increaseItemQuantity: (state, action) => {
-      state.cart = state.cart.map((item) => {
-        if (item.id === action.payload) {
-          return { ...item, quantity: item.quantity + 1 };
-        }
-        return item;
-      });
-    },
-    decreaseItemQuantity: (state, action) => {
-      state.cart = state.cart.map((item) => {
-        if (item.id === action.payload) {
-          return { ...item, quantity: item.quantity - 1 };
-        }
-        return item;
-      });
+    clear() {
+      return {};
     },
   },
 });
-
-export const {
-  addToCart,
-  getCartTotal,
-  removeItem,
-  increaseItemQuantity,
-  decreaseItemQuantity,
-} = cartSlice.actions;
-
-export default cartSlice.reducer;
+export const { add, subtract, remove, clear } = cart.actions;
+export const summary = createSelector(
+  (state) => state.cart,
+  (cart) => {
+    const items = phones
+      .filter((p) => cart[p.id])
+      .map((p) => ({ ...p, quantity: cart[p.id] }));
+    return {
+      items,
+      count: items.reduce((n, p) => n + p.quantity, 0),
+      total: items.reduce((n, p) => n + p.quantity * p.price, 0),
+    };
+  },
+);
+export default cart.reducer;
